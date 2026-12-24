@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AutoVerse — автосалон</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Manrope:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d1b2a;--card:#16283c;--ink:#eef3f8;--mute:#93a7bd;--gold:#f2b134}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px Manrope,sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:14px 5vw;border-bottom:1px solid #27405c}
+h1,h2,h3{font-family:Unbounded,sans-serif}
+header b{font:700 20px Unbounded;margin-right:auto}
+button,select,input{font:inherit;color:var(--ink);background:var(--card);border:1px solid #34506f;border-radius:8px;padding:9px 14px}
+button{cursor:pointer}
+button.on,.main{background:var(--gold);color:#111d2b;border-color:var(--gold);font-weight:600}
+.hero{padding:56px 5vw 24px}
+.hero h1{font-size:clamp(30px,6vw,68px);line-height:1.15;max-width:15ch}
+.hero p{color:var(--mute);margin-top:14px}
+nav,.row{display:flex;gap:8px;flex-wrap:wrap}
+nav,.tools{padding:8px 5vw}
+.tools input{width:min(420px,100%)}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:20px;padding:20px 5vw 60px}
+.car{background:var(--card);border-radius:14px;overflow:hidden;text-align:left;padding:0;border:2px solid transparent}
+.car:hover,.car:focus-visible{border-color:var(--gold)}
+.pic{aspect-ratio:16/10;background:#dfe6ee;display:flex;align-items:center;justify-content:center}
+.pic img{width:100%;height:100%;object-fit:cover}
+.pic svg{width:92%}
+.info{padding:14px}
+.info small{color:var(--mute)}
+.price{color:var(--gold);font:700 20px Unbounded;margin-top:8px}
+dialog{background:var(--card);color:var(--ink);border:1px solid #34506f;border-radius:16px;width:min(720px,94vw);padding:20px;margin:auto}
+dialog::backdrop{background:#000b}
+dialog>*+*{margin-top:12px}
+dialog input{width:100%}
+dialog .pic{border-radius:10px;overflow:hidden}
+.dot{width:38px;height:38px;border-radius:50%;padding:0;border:3px solid #34506f}
+.dot.on{border-color:var(--gold);outline:2px solid var(--gold)}
+.note{color:var(--mute);font-size:13px}
+.x{float:right}
+</style>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <b>AutoVerse</b>
+  <select id="cur" aria-label="Валюта"></select>
+  <span id="user"></span>
+  <button id="authBtn" class="main">Войти</button>
+</header>
+<section class="hero">
+  <h1>Выберите машину и свой цвет</h1>
+  <p>10 марок, 50 моделей, цены в вашей валюте.</p>
+</section>
+<nav id="brands"></nav>
+<div class="tools"><input id="search" placeholder="Найти модель"></div>
+<main id="grid"></main>
+<dialog id="car"></dialog>
+<dialog id="auth"></dialog>
+
+<script>
+// Цены: примерные стартовые, в долларах США. Измените на свои.
+const DATA = {
+ "Lamborghini":"Revuelto:610000,Temerario:390000,Urus:260000,Huracán:250000,Aventador:510000",
+ "Rolls-Royce":"Phantom:520000,Ghost:360000,Cullinan:420000,Spectre:430000,Wraith:350000",
+ "BYD":"Seal:35000,Han:33000,Tang:42000,Dolphin:22000,Atto 3:30000",
+ "Kia":"K5:28000,Sportage:29000,Sorento:33000,Carnival:37000,EV6:44000",
+ "Toyota":"Camry:30000,Corolla:23000,RAV4:31000,Land Cruiser:58000,Supra:58000",
+ "BMW":"3 Series:47000,5 Series:60000,7 Series:98000,X5:68000,M4:80000",
+ "Mercedes-Benz":"C-Class:49000,E-Class:64000,S-Class:118000,G-Class:150000,GLE:64000",
+ "Porsche":"911:125000,Cayenne:88000,Macan:65000,Panamera:105000,Taycan:100000",
+ "Hyundai":"Elantra:23000,Sonata:28000,Tucson:30000,Santa Fe:36000,Palisade:40000",
+ "Chevrolet":"Corvette:70000,Camaro:32000,Tahoe:61000,Malibu:27000,Trax:22000"
+};
+// Названия статей Википедии, где они отличаются (оттуда берутся фото)
+const WIKI = {"Seal":"BYD Seal","Atto 3":"BYD Atto 3","3 Series":"BMW 3 Series","5 Series":"BMW 5 Series","7 Series":"BMW 7 Series","M4":"BMW M4","X5":"BMW X5","K5":"Kia K5","EV6":"Kia EV6","911":"Porsche 911","Wraith":"Rolls-Royce Wraith (2013)","Ghost":"Rolls-Royce Ghost","Phantom":"Rolls-Royce Phantom VIII","Spectre":"Rolls-Royce Spectre","Supra":"Toyota Supra","Han":"BYD Han","Tang":"BYD Tang","Dolphin":"BYD Dolphin"};
+const COLORS = {white:["Белый","#f4f4f2"],black:["Чёрный","#17181b"],red:["Красный","#c62032"],blue:["Синий","#1f55b5"],yellow:["Жёлтый","#f2c318"],green:["Зелёный","#1d7a4c"],gray:["Серый","#7d848c"]};
+const RATES = {USD:1,UZS:12000,AED:3.6725,EUR:.86,RUB:80,KZT:500,GBP:.75,CNY:7};
+// Для настоящих писем: зарегистрируйтесь на emailjs.com и впишите ключи
+const MAIL = {service:"",template:"",key:""};
+
+const $ = id => document.getElementById(id);
+const cars = Object.entries(DATA).flatMap(([brand,list]) => list.split(",").map(s => {
+  const [name,price] = s.split(":");
+  return {brand,name,price:+price};
+}));
+let brand = "Все";
+const store = {
+  get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
+};
+
+const money = usd => new Intl.NumberFormat("ru-RU",{style:"currency",currency:$("cur").value,maximumFractionDigits:0}).format(usd*RATES[$("cur").value]);
+const slug = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-");
+
+function drawing(color){
+  return `<svg viewBox="0 0 320 130" role="img" aria-label="Схема машины">
+  <path fill="${color}" stroke="#223" stroke-width="2" d="M12 92Q10 68 45 62L92 55Q125 24 172 25Q218 27 248 57L292 66Q312 72 308 94L294 100H28Z"/>
+  <path fill="#9fc4de" d="M104 55Q130 34 163 34V55ZM173 34Q208 36 232 57H173Z"/>
+  <g fill="#15171a" stroke="#c9d1d9" stroke-width="7"><circle cx="78" cy="100" r="21"/><circle cx="246" cy="100" r="21"/></g></svg>`;
+}
+
+const photos = {};
+function photo(car){
+  const title = WIKI[car.name] || `${car.brand} ${car.name}`;
+  return photos[title] ||= fetch("https://en.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(title.replace(/ /g,"_")))
+    .then(r => r.json()).then(d => d.thumbnail?.source || null).catch(() => null);
+}
+
+// Показывает картинку по адресу, а если её нет — схему в нужном цвете
+function show(box,src,color){
+  box.dataset.src = src || "";
+  box.innerHTML = drawing(color);
+  if(!src) return;
+  const img = new Image();
+  img.alt = "Фото машины";
+  img.onload = () => { if(box.dataset.src === src) box.replaceChildren(img); };
+  img.src = src;
+}
+
+function render(){
+  const q = $("search").value.toLowerCase();
+  $("grid").replaceChildren();
+  cars.filter(c => (brand==="Все"||c.brand===brand) && `${c.brand} ${c.name}`.toLowerCase().includes(q)).forEach(c => {
+    const el = document.createElement("button");
+    el.className = "car";
+    el.innerHTML = `<div class="pic">${drawing("#7d848c")}</div><div class="info"><small>${c.brand}</small><h3>${c.name}</h3><div class="price">${money(c.price)}</div></div>`;
+    el.onclick = () => openCar(c);
+    $("grid").append(el);
+    photo(c).then(src => show(el.firstChild,src,"#7d848c"));
+  });
+  if(!$("grid").children.length) $("grid").textContent = "Ничего не найдено. Измените запрос или выберите «Все».";
+}
+
+function openCar(c){
+  const d = $("car");
+  d.innerHTML = `<button class="x">✕</button><h2>${c.brand} ${c.name}</h2><div class="pic"></div>
+  <div class="row"></div><p class="note"></p><div class="price">${money(c.price)}</div><button class="main buy">Оставить заявку</button>`;
+  const box = d.querySelector(".pic"), note = d.querySelector(".note"), row = d.querySelector(".row");
+  d.querySelector(".x").onclick = () => d.close();
+  const real = () => {
+    note.textContent = "Фото модели из Википедии. Выберите цвет ниже.";
+    box.dataset.src = "wait";
+    photo(c).then(src => { if(box.dataset.src==="wait") show(box,src,"#7d848c"); });
+  };
+  Object.entries(COLORS).forEach(([key,[label,hex]]) => {
+    const b = document.createElement("button");
+    b.className = "dot"; b.style.background = hex; b.title = label; b.setAttribute("aria-label",label);
+    b.onclick = () => {
+      row.querySelectorAll(".dot").forEach(x => x.classList.toggle("on",x===b));
+      note.textContent = `Цвет: ${label}`;
+      show(box,`images/${slug(c.brand+" "+c.name)}-${key}.jpg`,hex);
+    };
+    row.append(b);
+  });
+  d.querySelector(".buy").onclick = () => {
+    if(!store.get("session")){ d.close(); openAuth("login"); return; }
+    note.textContent = "Заявка принята (демо).";
+  };
+  real();
+  d.showModal();
+}
+
+async function hash(s){
+  const b = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,"0")).join("");
+}
+
+async function sendCode(email,code){
+  if(!MAIL.key){ return `Демо-режим, ваш код: ${code}`; }
+  const r = await fetch("https://api.emailjs.com/api/v1.0/email/send",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({service_id:MAIL.service,template_id:MAIL.template,user_id:MAIL.key,template_params:{to_email:email,code}})});
+  if(!r.ok) throw new Error();
+  return "Код отправлен на почту.";
+}
+
+// mode: login | reg | reset
+function openAuth(mode){
+  const d = $("auth");
+  const title = {login:"Вход",reg:"Регистрация",reset:"Новый пароль"}[mode];
+  d.innerHTML = `<button class="x">✕</button><h2>${title}</h2>
+  <input type="email" placeholder="Email" autocomplete="email">
+  <input type="password" placeholder="${mode==="reset"?"Новый пароль":"Пароль"} (от 6 символов)">
+  <p class="note" role="status"></p>
+  <button class="main go">${mode==="login"?"Войти":"Получить код"}</button>
+  <div class="row">${mode==="login"?'<button data-m="reg">Регистрация</button><button data-m="reset">Забыли пароль?</button>':'<button data-m="login">Назад ко входу</button>'}</div>`;
+  const [mail,pass] = d.querySelectorAll("input");
+  const msg = d.querySelector(".note"), go = d.querySelector(".go");
+  d.querySelector(".x").onclick = () => d.close();
+  d.querySelectorAll("[data-m]").forEach(b => b.onclick = () => openAuth(b.dataset.m));
+  let pending = null;
+  go.onclick = async () => {
+    const users = store.get("users") || {};
+    if(pending){
+      if(d.querySelector(".code").value.trim() !== pending.code){ msg.textContent = "Неверный код. Проверьте и введите ещё раз."; return; }
+      users[pending.email] = pending.hash;
+      store.set("users",users);
+      login(pending.email); return;
+    }
+    const email = mail.value.trim().toLowerCase();
+    if(!mail.checkValidity() || !email || pass.value.length<6){ msg.textContent = "Введите email и пароль от 6 символов."; return; }
+    const h = await hash(pass.value);
+    if(mode==="login"){
+      if(users[email]!==h){ msg.textContent = "Неверный email или пароль."; return; }
+      login(email); return;
+    }
+    if(mode==="reg" && users[email]){ msg.textContent = "Этот email уже зарегистрирован."; return; }
+    if(mode==="reset" && !users[email]){ msg.textContent = "Такой email не найден."; return; }
+    const code = String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
+    go.disabled = true;
+    try{
+      msg.textContent = await sendCode(email,code);
+      pending = {email,code,hash:h};
+      mail.disabled = pass.disabled = true;
+      msg.insertAdjacentHTML("afterend",'<input class="code" inputmode="numeric" placeholder="Код из 6 цифр">');
+      go.textContent = "Подтвердить";
+    }catch{ msg.textContent = "Письмо не отправилось. Проверьте ключи EmailJS и интернет."; }
+    go.disabled = false;
+  };
+  if(!d.open) d.showModal();
+}
+
+function login(email){ store.set("session",email); $("auth").close(); header(); }
+function header(){
+  const s = store.get("session");
+  $("user").textContent = s || "";
+  $("authBtn").textContent = s ? "Выйти" : "Войти";
+}
+$("authBtn").onclick = () => store.get("session") ? (store.set("session",null),header()) : openAuth("login");
+
+$("cur").innerHTML = Object.keys(RATES).map(c => `<option>${c}</option>`).join("");
+$("cur").onchange = render;
+$("search").oninput = render;
+["Все",...Object.keys(DATA)].forEach(n => {
+  const b = document.createElement("button");
+  b.textContent = n;
+  b.className = n===brand ? "on" : "";
+  b.onclick = () => { brand = n; [...$("brands").children].forEach(x => x.classList.toggle("on",x===b)); render(); };
+  $("brands").append(b);
+});
+header();
+render();
+// Свежий курс валют из интернета
+fetch("https://open.er-api.com/v6/latest/USD").then(r => r.json()).then(d => {
+  Object.keys(RATES).forEach(k => { if(d.rates?.[k]) RATES[k] = d.rates[k]; });
+  render();
+}).catch(() => {});
+</script>
+<script src="app.js"></script>
+</body>
+</html>
